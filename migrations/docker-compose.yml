@@ -1,0 +1,76 @@
+version: "3.9"
+
+services:
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: text-analysis-api
+
+    ports:
+      - "8000:8000"
+
+    env_file:
+      - .env.docker
+
+    depends_on:
+      - redis
+
+    command: >
+      uvicorn app.main:app
+      --host 0.0.0.0
+      --port 8000
+
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+
+    container_name: text-analysis-redis
+
+    ports:
+      - "6379:6379"
+
+    restart: unless-stopped
+
+  celery:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: text-analysis-worker
+
+    env_file:
+      - .env
+
+    depends_on:
+      - redis
+    
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+    command: >
+      celery
+      -A app.core.celery:celery_app
+      worker
+      --loglevel=info
+
+    restart: unless-stopped
+
+
+env_file:
+  - .env.docker
+
+api:
+  ports:
+    - "8000:8000"
+
+redis:
+  ports:
+    - "6379:6379"
